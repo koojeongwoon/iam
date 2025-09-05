@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: TQ-IAM
+  datasource:
+    driver-class-name: org.mariadb.jdbc.Driver
+
+logging:
+  file:
+    path: "logs/"
