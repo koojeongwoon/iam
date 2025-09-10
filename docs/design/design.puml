@@ -1,0 +1,31 @@
+@startuml
+!theme plain
+
+title IAM Service - Data Collection and Subscription Mapping
+
+actor "IAM Scheduler" as scheduler
+participant "IAM Service" as iam
+participant "Groupware API" as gw_api
+database "IAM DB" as iam_db
+
+scheduler -> iam : 1. Trigger periodic data collection
+activate iam
+
+iam -> gw_api : 2. Request user data changes
+activate gw_api
+gw_api --> iam : 3. Return changed user data (e.g., new_employee)
+deactivate gw_api
+
+iam -> iam_db : 4. Create/Update Employee table (for new_employee)
+note right: INSERT INTO Employee ...
+
+iam -> iam_db : 5. Get all solutions
+note right: SELECT * FROM Solution
+
+loop for each solution
+    iam -> iam_db : 6. Create subscription mapping
+    note right: INSERT INTO Subscription (employee_id, solution_id, ...)
+end
+
+deactivate iam
+@enduml

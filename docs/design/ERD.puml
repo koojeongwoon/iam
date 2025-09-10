@@ -1,0 +1,162 @@
+@startuml
+!theme plain
+
+title Title
+
+' 보기 좋은 라인/간격
+skinparam linetype ortho
+skinparam class {
+  BackgroundColor white
+  BorderColor black
+  ArrowColor black
+}
+skinparam nodesep 40
+skinparam ranksep 60
+
+' 행 앵커
+class _ROW1_ <<layout>>
+class _ROW2_ <<layout>>
+class _ROW3_ <<layout>>
+_ROW1_ -down- _ROW2_
+_ROW2_ -down- _ROW3_
+
+' 열 앵커
+class _COL1_ <<layout>>
+
+' ★ 행/열 프레임 결합(없으면 서로 따로 돌아다님)
+_ROW1_ -[hidden]- _COL1_
+
+
+' 앵커는 안 보이게
+hide <<layout>> members
+hide <<layout>>
+
+' ====== Top: Enums ===========================================================
+package "Enums" as Enums {
+
+  enum SubscriptionStatus {
+    PENDING
+    ACTIVE
+    CANCELLED
+  }
+  note right of SubscriptionStatus
+  PENDING   : 대기(구독 생성 전/승인 대기)
+  ACTIVE    : 구독중(정상 사용)
+  CANCELLED : 구독 해지(만료/관리자 해지 포함)
+  end note
+
+  enum ActionType {
+    ACTIVATE
+    DEACTIVATE
+  }
+  note right of ActionType
+  ACTIVATE   : 구독 활성화(생성/재개)
+  DEACTIVATE : 구독 비활성화(해지/중지)
+  end note
+
+  enum ActionStatus {
+    QUEUED
+    PROCESSING
+    DONE
+    FAILED
+    SKIPPED
+  }
+  note right of ActionStatus
+  QUEUED     : 대기열 진입(처리 전)
+  PROCESSING : 처리 중(워커 수행)
+  DONE       : 처리 완료(성공)
+  FAILED     : 처리 실패(재시도 필요)
+  SKIPPED    : 건너뜀(중복/조건 불충족)
+  end note
+}
+
+package "ER Model" as Models{
+
+  ' ---- ROW2: 핵심 엔티티(가로 일렬) ----
+  entity "Employee" as EMP {
+    * employee_seq : BIGINT
+    --
+    employee_email : VARCHAR
+    created_at : DATETIME
+    created_by : BIGINT
+    modified_at : DATETIME
+    modified_by : BIGINT
+    abolished_at : DATETIME
+    abolished_by : BIGINT
+  }
+
+  entity "Subscription" as SUB {
+    * employee_seq : BIGINT <<FK>>
+    * solution_seq : BIGINT <<FK>>
+    --
+    status : SubscriptionStatus
+    created_at : DATETIME
+    created_by : BIGINT
+    modified_at : DATETIME
+    modified_by : BIGINT
+    abolished_at : DATETIME
+    abolished_by : BIGINT
+  }
+
+  entity "Solution" as SOL {
+    * solution_seq : BIGINT
+    --
+    solution_name : VARCHAR
+    created_at : DATETIME
+    created_by : BIGINT
+    modified_at : DATETIME
+    modified_by : BIGINT
+    abolished_at : DATETIME
+    abolished_by : BIGINT
+  }
+
+  ' ---- ROW3: 액션(Queue 아래 History 세로 정렬) ----
+  entity "subscription_action_queue" as SAQ {
+    * action_seq : BIGINT
+    --
+    action_type : ActionType
+    employee_seq : BIGINT <<FK>>
+    solution_seq : BIGINT <<FK>>
+    reason_code : VARCHAR(64)
+    reason_detail : VARCHAR(512)
+    status : ActionStatus
+    created_at : DATETIME
+    created_by : BIGINT
+    modified_at : DATETIME
+    modified_by : BIGINT
+    abolished_at : DATETIME
+    abolished_by : BIGINT
+  }
+
+  entity "subscription_action_history" as SAH {
+    * history_id : BIGINT
+    --
+    action_seq : BIGINT <<FK>>
+    action_type : ActionType
+    employee_seq : BIGINT <<FK>>
+    solution_seq : BIGINT <<FK>>
+    reason_code : VARCHAR(64)
+    reason_detail : VARCHAR(512)
+    status : ActionStatus
+    created_at : DATETIME
+    created_by : BIGINT
+    modified_at : DATETIME
+    modified_by : BIGINT
+    abolished_at : DATETIME
+    abolished_by : BIGINT
+  }
+}
+
+Enums -[hidden]- _ROW1_
+Enums -[hidden]- _COL1_
+Models -[hidden]- _ROW2_
+Models -[hidden]- _COL1_
+
+' ===================== Crow's Foot 관계 =====================
+' EMP(1) —— SUB(0..*)  /  SOL(1) —— SUB(0..*)
+EMP ||--o{ SUB : subscribes
+SOL ||--o{ SUB : included in
+
+SAQ ||--o{ SAH : logs
+
+@enduml
