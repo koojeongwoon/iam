@@ -3,6 +3,15 @@ spring:
     name: TQ-IAM
   datasource:
     driver-class-name: org.mariadb.jdbc.Driver
+
+groupware:
+  works:
+    client-id : client111
+    secret-key : client111secret
+    service-account : bcompany@company.com
+    root: https://auth.worksmobile.com
+    auth: /oauth2/v2.0/token
+
 logging:
   file:
     path: "logs/"

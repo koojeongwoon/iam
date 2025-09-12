@@ -1,0 +1,63 @@
+@startuml
+!theme plain
+
+title IAM Batch Job: Employee Sync Flow
+
+actor "Scheduler" as scheduler
+
+box "IAM Batch Application"
+    participant "syncUserJob (Job)" as job
+    participant "syncUserStep (Step 1)" as step1
+    participant "detectTerminationStep (Step 2)" as step2
+end box
+
+database "IAM DB" as db
+
+scheduler -> job : Trigger Job
+
+activate job
+job -> step1 : Execute Step 1 (Chunk Step)
+activate step1
+
+note right of step1 : Reader reads from Groupware
+
+group For each Employee from Groupware
+    step1 -> step1 : **Process Employee**(SyncUserItemProcessor)
+
+    alt New Hire
+        step1 -> db : INSERT INTO Employee
+        step1 -> db : INSERT INTO SubscriptionAction (type=ACTIVATE)
+        step1 -> db : INSERT INTO SubscriptionActionHistory
+    else Existing Employee
+        step1 -> step1 : (No DB change, pass through)
+    end
+
+    note right of step1 : Add email to JobExecutionContext
+end
+
+step1 --> job : Step 1 Complete
+deactivate step1
+
+job -> step2 : Execute Step 2 (Tasklet Step)
+activate step2
+step2 -> step2 : **Detect Terminations**(DetectTerminationTasklet)
+note left
+  1. Get synced emails from JobExecutionContext
+  2. Get all employees from IAM DB
+  3. Compare lists to find terminated employees
+end note
+
+group For each Terminated Employee
+    step2 -> db : SELECT ACTIVE Subscriptions
+    alt Has active subscriptions
+        step2 -> db : INSERT INTO SubscriptionAction (type=DEACTIVATE)
+        step2 -> db : INSERT INTO SubscriptionActionHistory
+    end
+end
+
+step2 --> job : Step 2 Complete
+deactivate step2
+
+deactivate job
+
+@enduml

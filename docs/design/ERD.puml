@@ -111,14 +111,13 @@ package "ER Model" as Models{
   }
 
   ' ---- ROW3: 액션(Queue 아래 History 세로 정렬) ----
-  entity "subscription_action_queue" as SAQ {
+  entity "subscription_action" as SA {
     * action_seq : BIGINT
     --
     action_type : ActionType
     employee_seq : BIGINT <<FK>>
     solution_seq : BIGINT <<FK>>
-    reason_code : VARCHAR(64)
-    reason_detail : VARCHAR(512)
+    job_execution_id : BIGINT
     status : ActionStatus
     created_at : DATETIME
     created_by : BIGINT
@@ -129,21 +128,15 @@ package "ER Model" as Models{
   }
 
   entity "subscription_action_history" as SAH {
-    * history_id : BIGINT
+    * history_seq : BIGINT
     --
     action_seq : BIGINT <<FK>>
     action_type : ActionType
     employee_seq : BIGINT <<FK>>
     solution_seq : BIGINT <<FK>>
-    reason_code : VARCHAR(64)
-    reason_detail : VARCHAR(512)
+    job_execution_id : BIGINT
     status : ActionStatus
     created_at : DATETIME
-    created_by : BIGINT
-    modified_at : DATETIME
-    modified_by : BIGINT
-    abolished_at : DATETIME
-    abolished_by : BIGINT
   }
 }
 
@@ -157,6 +150,6 @@ Models -[hidden]- _COL1_
 EMP ||--o{ SUB : subscribes
 SOL ||--o{ SUB : included in
 
-SAQ ||--o{ SAH : logs
+SA ||--o{ SAH : logs
 
 @enduml

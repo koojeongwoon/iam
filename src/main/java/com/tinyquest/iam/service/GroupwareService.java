@@ -38,51 +38,36 @@ public class GroupwareService {
         this.groupwareClient = groupwareClient;
     }
 
-    @Transactional
     public void processNewEmployee(EmployeeData employeeData) {
-        if (employeeRepository.findByEmployeeEmail(employeeData.email()) == null) {
-            log.info("New employee found: {}", employeeData.email());
+        employeeRepository.findByEmployeeEmail(employeeData.email())
+                .ifPresentOrElse(
+                        existingEmployee -> log.info("Employee {} already exists. No action taken.", existingEmployee.getEmployeeEmail()),
+                        () -> {
+                            log.info("New employee found: {}", employeeData.email());
 
-            Employee newEmployee = new Employee();
-            newEmployee.setEmployeeEmail(employeeData.email());
-            employeeRepository.save(newEmployee);
+                            Employee newEmployee = new Employee();
+                            newEmployee.setEmployeeEmail(employeeData.email());
+                            employeeRepository.save(newEmployee);
 
-            List<Solution> solutions = solutionRepository.findAll();
+                            List<Solution> solutions = solutionRepository.findAll();
 
-            List<Subscription> subscriptionsToSave = solutions.stream()
-                    .map(solution -> {
-                        Subscription subscription = new Subscription();
-                        subscription.setEmployee(newEmployee);
-                        subscription.setSolution(solution);
-                        subscription.setStatus(SubscriptionStatus.PENDING);
-                        return subscription;
-                    })
-                    .toList();
+                            List<Subscription> subscriptionsToSave = solutions.stream()
+                                    .map(solution -> {
+                                        Subscription subscription = new Subscription();
+                                        subscription.setEmployee(newEmployee);
+                                        subscription.setSolution(solution);
+                                        subscription.setStatus(SubscriptionStatus.PENDING);
+                                        return subscription;
+                                    })
+                                    .toList();
 
-            subscriptionRepository.saveAll(subscriptionsToSave);
-            log.info("Created {} PENDING subscriptions for {}", subscriptionsToSave.size(), employeeData.email());
-
-        } else {
-            log.info("Employee {} already exists. No action taken.", employeeData.email());
-        }
+                            subscriptionRepository.saveAll(subscriptionsToSave);
+                            log.info("Created {} PENDING subscriptions for {}", subscriptionsToSave.size(), employeeData.email());
+                        }
+                );
     }
 
-        /**
-     * Periodically fetches new user data from Groupware and processes it.
-     */
-    public void syncExternalUserData() {
-        log.info("Starting external user data synchronization...");
-
-        // 1. Fetch data using the injected client
-        List<EmployeeData> newEmployees = groupwareClient.fetchNewEmployees();
-
-        // 2. Process each new employee
-        for (EmployeeData employeeData : newEmployees) {
-            processNewEmployee(employeeData);
-        }
-
-        log.info("External user data synchronization finished. Processed {} users.", newEmployees.size());
-    }
+    
 
     @Bean
     public CommandLineRunner initSolutions(SolutionRepository repository) {

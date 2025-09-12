@@ -1,31 +1,86 @@
 @startuml
 !theme plain
 
-title IAM Service - Data Collection and Subscription Mapping
+title IAM Batch Job: Employee Sync & Action Flow
 
-actor "IAM Scheduler" as scheduler
-participant "IAM Service" as iam
-participant "Groupware API" as gw_api
-database "IAM DB" as iam_db
+actor "스케줄러" as scheduler
+participant "IAM 배치 작업" as job
+participant "직원 동기화 단계" as step1
+participant "활성화 액션 생성 단계" as step2
+participant "퇴사자 감지 단계" as step3
+participant "히스토리 기록 단계" as step4
+database "IAM 데이터베이스" as db
+participant "그룹웨어 시스템" as gw_sys
 
-scheduler -> iam : 1. Trigger periodic data collection
-activate iam
+scheduler -> job : 1. 주기적으로 작업 시작 요청
+activate job
 
-iam -> gw_api : 2. Request user data changes
-activate gw_api
-gw_api --> iam : 3. Return changed user data (e.g., new_employee)
-deactivate gw_api
+job -> step1 : 2. 직원 동기화 단계 실행
+activate step1
+step1 -> gw_sys : 2.1. 최신 직원 정보 요청
+activate gw_sys
+gw_sys --> step1 : 2.2. 직원 목록 전달
+deactivate gw_sys
 
-iam -> iam_db : 4. Create/Update Employee table (for new_employee)
-note right: INSERT INTO Employee ...
-
-iam -> iam_db : 5. Get all solutions
-note right: SELECT * FROM Solution
-
-loop for each solution
-    iam -> iam_db : 6. Create subscription mapping
-    note right: INSERT INTO Subscription (employee_id, solution_id, ...)
+loop 각 직원 정보에 대해
+    step1 -> step1 : 2.3. 직원 정보 처리 (새로운지 확인)
+    alt 새로운 직원이라면
+        step1 -> db : 2.4. 새 직원 정보 저장 (Employee 테이블)
+        note right: INSERT INTO Employee
+        step1 -> step1 : 2.5. '새 직원 목록'에 추가
+    else 기존 직원이라면
+        step1 -> step1 : (DB 업데이트 없음)
+    end
+    step1 -> step1 : 2.6. '전체 동기화 목록'에 추가
 end
 
-deactivate iam
+step1 --> job : 2.7. 직원 동기화 완료
+deactivate step1
+
+job -> step2 : 3. 활성화 액션 생성 단계 실행
+activate step2
+note right: '새 직원 목록' 사용
+loop 각 새 직원에 대해
+    step2 -> db : 3.1. 직원 정보 조회 (Employee 테이블)
+    step2 -> db : 3.2. 모든 솔루션 정보 조회 (Solution 테이블)
+    loop 각 솔루션에 대해
+        step2 -> step2 : 3.3. '활성화' 액션 객체 준비
+    end
+end
+step2 -> db : 3.4. '활성화' 액션들 일괄 저장 (SubscriptionAction 테이블)
+note right: INSERT INTO SubscriptionAction (type=ACTIVATE)
+step2 -> step2 : 3.5. 생성된 액션들 '처리된 액션 목록'에 추가
+step2 --> job : 3.6. 활성화 액션 생성 완료
+deactivate step2
+
+job -> step3 : 4. 퇴사자 감지 단계 실행
+activate step3
+note right: '전체 동기화 목록' 사용
+step3 -> db : 4.1. 모든 직원 정보 조회 (Employee 테이블)
+step3 -> step3 : 4.2. '전체 동기화 목록'과 비교하여 퇴사자 식별
+loop 각 퇴사자에 대해
+    step3 -> db : 4.3. 활성 구독 정보 조회 (Subscription 테이블)
+    alt 활성 구독이 있다면
+        loop 각 활성 구독에 대해
+            step3 -> step3 : 4.4. '비활성화' 액션 객체 준비
+        end
+    end
+end
+step3 -> db : 4.5. '비활성화' 액션들 일괄 저장 (SubscriptionAction 테이블)
+note right: INSERT INTO SubscriptionAction (type=DEACTIVATE)
+step3 -> step3 : 4.6. 생성된 액션들 '처리된 액션 목록'에 추가
+step3 --> job : 4.7. 퇴사자 감지 완료
+deactivate step3
+
+job -> step4 : 5. 히스토리 기록 단계 실행
+activate step4
+note right: '처리된 액션 목록' 사용
+loop 각 처리된 액션에 대해
+    step4 -> step4 : 5.1. 히스토리 객체 준비 (액션 스냅샷)
+end
+step4 -> db : 5.2. 히스토리들 일괄 저장 (SubscriptionActionHistory 테이블)
+note right: INSERT INTO SubscriptionActionHistory
+step4 --> job : 5.3. 히스토리 기록 완료
+deactivate job
+
 @enduml

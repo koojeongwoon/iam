@@ -1,8 +1,10 @@
 package com.tinyquest.iam.repository;
 
+import com.tinyquest.iam.entity.Employee;
 import com.tinyquest.iam.entity.Solution;
 import com.tinyquest.iam.entity.Subscription;
 import com.tinyquest.iam.entity.SubscriptionId;
+import com.tinyquest.iam.enums.SubscriptionStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface SubscriptionRepository extends JpaRepository<Subscription, SubscriptionId> {
+
+    List<Subscription> findByEmployeeAndStatus(Employee employee, SubscriptionStatus status);
 
     /**
      * Finds subscriptions that are pending activation for a given solution.

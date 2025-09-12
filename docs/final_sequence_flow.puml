@@ -1,0 +1,102 @@
+package com.tinyquest.iam.batch.syncuser.config;
+
+import com.tinyquest.iam.batch.syncuser.decider.LogHistoryDecider;
+import com.tinyquest.iam.batch.syncuser.processor.SyncUserItemProcessor;
+import com.tinyquest.iam.batch.syncuser.reader.SyncUserItemReader;
+import com.tinyquest.iam.batch.syncuser.tasklet.CreateActivationActionsTasklet;
+import com.tinyquest.iam.batch.syncuser.tasklet.DetectTerminationTasklet;
+import com.tinyquest.iam.batch.syncuser.tasklet.LogActionHistoryTasklet;
+import com.tinyquest.iam.batch.syncuser.writer.SyncUserItemWriter;
+import com.tinyquest.iam.dto.EmployeeData;
+import com.tinyquest.iam.dto.ProcessedEmployee;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.job.flow.FlowExecutionStatus;
+import org.springframework.batch.core.job.flow.JobExecutionDecider;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+
+@Configuration
+public class SyncUserBatchConfig {
+
+    private final SyncUserItemReader syncUserItemReader;
+    private final SyncUserItemProcessor syncUserItemProcessor;
+    private final SyncUserItemWriter syncUserItemWriter;
+    private final CreateActivationActionsTasklet createActivationActionsTasklet;
+    private final DetectTerminationTasklet detectTerminationTasklet;
+    private final LogActionHistoryTasklet logActionHistoryTasklet;
+    private final LogHistoryDecider logHistoryDecider;
+
+    public SyncUserBatchConfig(SyncUserItemReader syncUserItemReader,
+                               SyncUserItemProcessor syncUserItemProcessor,
+                               SyncUserItemWriter syncUserItemWriter,
+                               CreateActivationActionsTasklet createActivationActionsTasklet,
+                               DetectTerminationTasklet detectTerminationTasklet,
+                               LogActionHistoryTasklet logActionHistoryTasklet,
+                               LogHistoryDecider logHistoryDecider) {
+        this.syncUserItemReader = syncUserItemReader;
+        this.syncUserItemProcessor = syncUserItemProcessor;
+        this.syncUserItemWriter = syncUserItemWriter;
+        this.createActivationActionsTasklet = createActivationActionsTasklet;
+        this.detectTerminationTasklet = detectTerminationTasklet;
+        this.logActionHistoryTasklet = logActionHistoryTasklet;
+        this.logHistoryDecider = logHistoryDecider;
+    }
+
+    @Bean
+    public Step syncUserStep(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("syncUserStep", jobRepository)
+                .<EmployeeData, ProcessedEmployee>chunk(10, transactionManager)
+                .reader(syncUserItemReader)
+                .processor(syncUserItemProcessor)
+                .writer(syncUserItemWriter)
+                .build();
+    }
+
+    @Bean
+    public Step createActivationActionsStep(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("createActivationActionsStep", jobRepository)
+                .tasklet(createActivationActionsTasklet, transactionManager)
+                .build();
+    }
+
+    @Bean
+    public Step detectTerminationStep(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("detectTerminationStep", jobRepository)
+                .tasklet(detectTerminationTasklet, transactionManager)
+                .build();
+    }
+
+    @Bean
+    public Step logActionHistoryStep(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("logActionHistoryStep", jobRepository)
+                .tasklet(logActionHistoryTasklet, transactionManager)
+                .build();
+    }
+
+    @Bean
+    public Job syncUserJob(JobRepository jobRepository,
+                           Step syncUserStep,
+                           Step createActivationActionsStep,
+                           Step detectTerminationStep,
+                           Step logActionHistoryStep,
+                           JobExecutionDecider logHistoryDecider) {
+        return new JobBuilder("syncUserJob", jobRepository)
+                .start(syncUserStep)
+                    .next(createActivationActionsStep) // Always run activation step after sync
+                        .on("NO_ACTIONS_CREATED").to(detectTerminationStep) // If no actions created, go to termination step
+                        .on("ACTIONS_CREATED").to(detectTerminationStep) // If actions created, go to termination step
+                    .from(detectTerminationStep) // Start from termination step
+                        .on("NO_ACTIONS_CREATED").to(logHistoryDecider) // If no actions created, go to decider
+                        .on("ACTIONS_CREATED").to(logHistoryDecider) // If actions created, go to decider
+                    .from(logHistoryDecider) // Start from decider
+                        .on(LogHistoryDecider.RUN_HISTORY).to(logActionHistoryStep) // If decider says run, run history step
+                        .on(LogHistoryDecider.SKIP_HISTORY).end() // If decider says skip, end job
+                .end() // End the flow
+                .build();
+    }
+}
